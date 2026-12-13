@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EMA 13 &amp; 21 + OBV Cross MA20 Screener</title>
+  <style>
+    :root {
+      --bg: #0f1219;
+      --panel: #171c26;
+      --panel-2: #1e2533;
+      --text: #e6edf7;
+      --muted: #8b9bb4;
+      --accent: #4da3ff;
+      --green: #22c55e;
+      --red: #ef4444;
+      --border: #2a3346;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 14px;
+    }
+    h1 {
+      margin: 0 0 4px;
+      font-size: 18px;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 12px;
+      margin-bottom: 14px;
+    }
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+      gap: 10px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    select, input, button {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #08111e;
+    }
+    button.stop {
+      background: #3b161b;
+      border-color: var(--red);
+      color: #fca5a5;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .actions {
+      display: flex;
+      gap: 8px;
+      align-items: flex-end;
+    }
+    .status-bar {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .table-wrap {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      white-space: nowrap;
+    }
+    th {
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      background: var(--panel-2);
+      cursor: pointer;
+      user-select: none;
+    }
+    tr:hover td {
+      background: rgba(77, 163, 255, 0.06);
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .badge-cross {
+      background: rgba(34, 197, 94, 0.16);
+      color: #4ade80;
+      border: 1px solid rgba(34, 197, 94, 0.35);
+    }
+    .badge-above {
+      background: rgba(77, 163, 255, 0.15);
+      color: #7cc0ff;
+      border: 1px solid rgba(77, 163, 255, 0.3);
+    }
+    .badge-below {
+      background: rgba(139, 155, 180, 0.14);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    .muted { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <h1>EMA 13 &amp; 21 + OBV Cross MA20 Screener</h1>
+  <div class="sub">Kurasi koin USDT di atas EMA 13 &amp; 21 • Tanpa stablecoin &amp; tokenized stock</div>
+
+  <div class="controls">
+    <label>
+      Timeframe
+      <select id="interval">
+        <option value="1h" selected>1 Jam (1h)</option>
+        <option value="1d">1 Hari (1D)</option>
+        <option value="1w">Weekly (1W)</option>
+      </select>
+    </label>
+
+    <label>
+      Scan Top Volume USDT
+      <select id="topLimit">
+        <option value="50" selected>Top 50</option>
+        <option value="100">Top 100</option>
+      </select>
+    </label>
+
+    <label>
+      Filter OBV vs MA20
+      <select id="obvFilter">
+        <option value="cross_up" selected>OBV Cross Up MA20</option>
+        <option value="above_ma20">OBV di atas MA20</option>
+        <option value="all">Semua (Tanpa Filter OBV)</option>
+      </select>
+    </label>
+
+    <div class="actions">
+      <button id="scanBtn" class="primary">Scan Sekarang</button>
+      <button id="stopBtn" class="stop" disabled>Stop</button>
+    </div>
+  </div>
+
+  <div class="status-bar">
+    <span id="statusText">Siap memindai.</span>
+    <span id="countText">Terpilih: 0 koin</span>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th data-sort="symbol">Pair</th>
+          <th data-sort="ema13">EMA 13</th>
+          <th data-sort="ema21">EMA 21</th>
+          <th data-sort="obv">OBV</th>
+          <th data-sort="obvMa20">MA20 OBV</th>
+          <th data-sort="obvSignal">Sinyal OBV</th>
+          <th data-sort="vol24h">Vol 24h (USDT)</th>
+        </tr>
+      </thead>
+      <tbody id="tbody">
+        <tr><td colspan="7" class="muted">Pilih timeframe &amp; filter OBV, lalu klik "Scan Sekarang".</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <script>
+    const API_BASE = "https://api.binance.com/api/v3";
+    const EXCLUDE_SUFFIXES = ["UPUSDT", "DOWNUSDT", "BULLUSDT", "BEARUSDT", "STOCKUSDT"];
+    const STABLE_AND_FIAT_BASES = new Set([
+      "USDT", "USDC", "FDUSD", "TUSD", "DAI", "USDP", "BUSD", "PYUSD", "USTC", "USDD",
+      "EUR", "GBP", "AUD", "BRL", "TRY", "JPY", "CHF", "CAD", "AED",
+      "XAUT", "PAXG"
+    ]);
+    const TOKENIZED_STOCK_BASES = new Set([
+      "AAPL", "MSFT", "GOOGL", "GOOG", "AMZN", "NVDA", "TSLA", "META", "NFLX",
+      "COIN", "MSTR", "HOOD", "PLTR", "SPCX", "AMD", "INTC", "BABA", "CRM",
+      "PYPL", "UBER", "ABNB", "DIS", "BA", "JPM", "GS", "V", "MA", "WMT",
+      "KO", "PEP", "SPY", "QQQ", "IWM", "DIA", "ARKK"
+    ]);
+
+    let rowsData = [];
+    let sortKey = "vol24h";
+    let sortAsc = false;
+    let stopRequested = false;
+
+    const el = (id) => document.getElementById(id);
+
+    function isExcludedBase(base) {
+      if (!base) return true;
+      if (STABLE_AND_FIAT_BASES.has(base)) return true;
+      if (TOKENIZED_STOCK_BASES.has(base)) return true;
+      if (/USD$|EUR$|GBP$|STOCK$/.test(base) && base.length > 4) return true;
+      return false;
+    }
+
+    function calcEMA(values, period) {
+      if (!Array.isArray(values) || values.length < period) return null;
+      const k = 2 / (period + 1);
+      let sum = 0;
+      for (let i = 0; i < period; i++) sum += values[i];
+      let ema = sum / period;
+      for (let i = period; i < values.length; i++) {
+        ema = values[i] * k + ema * (1 - k);
+      }
+      return ema;
+    }
+
+    function calcOBVSeries(closes, volumes) {
+      if (!Array.isArray(closes) || !Array.isArray(volumes) || closes.length === 0 || closes.length !== volumes.length) {
+        return [];
+      }
+      const obvSeries = [0];
+      let obv = 0;
+      for (let i = 1; i < closes.length; i++) {
+        if (closes[i] > closes[i - 1]) {
+          obv += volumes[i];
+        } else if (closes[i] < closes[i - 1]) {
+          obv -= volumes[i];
+        }
+        obvSeries.push(obv);
+      }
+      return obvSeries;
+    }
+
+    function calcSMA(values, period) {
+      if (!Array.isArray(values) || values.length < period) return null;
+      let sum = 0;
+      for (let i = values.length - period; i < values.length; i++) {
+        sum += values[i];
+      }
+      return sum / period;
+    }
+
+    function analyzeOBV(closes, volumes) {
+      const obvSeries = calcOBVSeries(closes, volumes);
+      if (obvSeries.length < 21) return null;
+
+      const currObv = obvSeries[obvSeries.length - 1];
+      const prevObv = obvSeries[obvSeries.length - 2];
+
+      const currMa20 = calcSMA(obvSeries, 20);
+      const prevMa20 = calcSMA(obvSeries.slice(0, -1), 20);
+
+      if (currMa20 === null || prevMa20 === null) return null;
+
+      const isCrossUp = prevObv <= prevMa20 && currObv > currMa20;
+      const isAboveMa20 = currObv > currMa20;
+
+      let signal = "below";
+      let signalLabel = "Di bawah MA20";
+      if (isCrossUp) {
+        signal = "cross_up";
+        signalLabel = "Cross Up MA20";
+      } else if (isAboveMa20) {
+        signal = "above_ma20";
+        signalLabel = "Di atas MA20";
+      }
+
+      return {
+        obv: currObv,
+        obvMa20: currMa20,
+        isCrossUp,
+        isAboveMa20,
+        signal,
+        signalLabel
+      };
+    }
+
+    function fmtNum(n) {
+      if (!Number.isFinite(n)) return "-";
+      if (n >= 1000) return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      if (n >= 1) return n.toFixed(4);
+      if (n >= 0.01) return n.toFixed(5);
+      return n.toFixed(7);
+    }
+
+    function fmtVol(n) {
+      if (!Number.isFinite(n)) return "-";
+      const sign = n < 0 ? "-" : "";
+      const abs = Math.abs(n);
+      if (abs >= 1e9) return sign + (abs / 1e9).toFixed(2) + "B";
+      if (abs >= 1e6) return sign + (abs / 1e6).toFixed(2) + "M";
+      if (abs >= 1e3) return sign + (abs / 1e3).toFixed(1) + "K";
+      return sign + abs.toFixed(0);
+    }
+
+    function renderBadge(signal, label) {
+      if (signal === "cross_up") return `<span class="badge badge-cross">${label}</span>`;
+      if (signal === "above_ma20") return `<span class="badge badge-above">${label}</span>`;
+      return `<span class="badge badge-below">${label}</span>`;
+    }
+
+    function renderTable() {
+      const tbody = el("tbody");
+      const sorted = [...rowsData].sort((a, b) => {
+        const va = a[sortKey];
+        const vb = b[sortKey];
+        if (typeof va === "string" || typeof vb === "string") {
+          return sortAsc
+            ? String(va).localeCompare(String(vb))
+            : String(vb).localeCompare(String(va));
+        }
+        return sortAsc ? va - vb : vb - va;
+      });
+
+      el("countText").textContent = `Terpilih: ${sorted.length} koin`;
+
+      if (sorted.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="muted">Tidak ada pair yang cocok dengan filter EMA &amp; OBV saat ini.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = sorted.map((r) => `
+        <tr>
+          <td><strong>${r.symbol}</strong></td>
+          <td>${fmtNum(r.ema13)}</td>
+          <td>${fmtNum(r.ema21)}</td>
+          <td>${fmtVol(r.obv)}</td>
+          <td>${fmtVol(r.obvMa20)}</td>
+          <td>${renderBadge(r.obvSignal, r.obvSignalLabel)}</td>
+          <td>${fmtVol(r.vol24h)}</td>
+        </tr>
+      `).join("");
+    }
+
+    async function fetchTopUsdtTickers(topLimit) {
+      const res = await fetch(`${API_BASE}/ticker/24hr`);
+      if (!res.ok) throw new Error(`Gagal ambil ticker 24hr (HTTP ${res.status})`);
+      const list = await res.json();
+
+      return list
+        .filter((t) => {
+          if (!t.symbol || !t.symbol.endsWith("USDT")) return false;
+          if (EXCLUDE_SUFFIXES.some((s) => t.symbol.endsWith(s))) return false;
+          const base = t.symbol.slice(0, -4);
+          if (isExcludedBase(base)) return false;
+          const quoteVol = parseFloat(t.quoteVolume || "0");
+          const lastPrice = parseFloat(t.lastPrice || "0");
+          return quoteVol > 0 && lastPrice > 0;
+        })
+        .sort((a, b) => parseFloat(b.quoteVolume) - parseFloat(a.quoteVolume))
+        .slice(0, topLimit);
+    }
+
+    async function fetchKlines(symbol, interval, limit = 150) {
+      const url = `${API_BASE}/klines?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}&limit=${limit}`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status} untuk ${symbol}`);
+      return res.json();
+    }
+
+    async function startScan() {
+      stopRequested = false;
+      rowsData = [];
+      renderTable();
+
+      const interval = el("interval").value;
+      const topLimit = parseInt(el("topLimit").value, 10) || 50;
+      const obvFilter = el("obvFilter").value;
+
+      el("scanBtn").disabled = true;
+      el("stopBtn").disabled = false;
+      el("statusText").textContent = "Mengambil daftar volume 24h Binance...";
+
+      try {
+        const candidates = await fetchTopUsdtTickers(topLimit);
+        const batchSize = 8;
+        let done = 0;
+
+        for (let i = 0; i < candidates.length; i += batchSize) {
+          if (stopRequested) {
+            el("statusText").textContent = `Dihentikan pada ${done}/${candidates.length} pair.`;
+            break;
+          }
+
+          const batch = candidates.slice(i, i + batchSize);
+          await Promise.all(batch.map(async (t) => {
+            try {
+              const klines = await fetchKlines(t.symbol, interval, 150);
+              const closes = klines.map((k) => parseFloat(k[4])).filter(Number.isFinite);
+              const volumes = klines.map((k) => parseFloat(k[5])).filter(Number.isFinite);
+
+              const ema13 = calcEMA(closes, 13);
+              const ema21 = calcEMA(closes, 21);
+              const price = parseFloat(t.lastPrice);
+              const obvInfo = analyzeOBV(closes, volumes);
+
+              const passEma = ema13 !== null && ema21 !== null && price > ema13 && price > ema21;
+              if (!passEma || !obvInfo) return;
+
+              let passObv = true;
+              if (obvFilter === "cross_up") passObv = obvInfo.isCrossUp;
+              else if (obvFilter === "above_ma20") passObv = obvInfo.isAboveMa20;
+
+              if (passObv) {
+                rowsData.push({
+                  symbol: t.symbol,
+                  ema13,
+                  ema21,
+                  obv: obvInfo.obv,
+                  obvMa20: obvInfo.obvMa20,
+                  obvSignal: obvInfo.signal,
+                  obvSignalLabel: obvInfo.signalLabel,
+                  vol24h: parseFloat(t.quoteVolume || "0")
+                });
+              }
+            } catch (err) {
+              console.warn("Skip pair:", t.symbol, err.message);
+            }
+          }));
+
+          done += batch.length;
+          el("statusText").textContent = `Memindai (${interval} • ${obvFilter}): ${done}/${candidates.length} pair...`;
+          renderTable();
+
+          if (i + batchSize < candidates.length && !stopRequested) {
+            await new Promise((r) => setTimeout(r, 250));
+          }
+        }
+
+        if (!stopRequested) {
+          el("statusText").textContent = `Selesai (${interval}): ${candidates.length} pair dipindai • ${new Date().toLocaleTimeString()}`;
+        }
+      } catch (err) {
+        el("statusText").textContent = `Error: ${err.message}`;
+      } finally {
+        el("scanBtn").disabled = false;
+        el("stopBtn").disabled = true;
+      }
+    }
+
+    el("scanBtn").addEventListener("click", startScan);
+    el("stopBtn").addEventListener("click", () => {
+      stopRequested = true;
+      el("stopBtn").disabled = true;
+    });
+
+    document.querySelectorAll("th[data-sort]").forEach((th) => {
+      th.addEventListener("click", () => {
+        const key = th.dataset.sort;
+        if (sortKey === key) {
+          sortAsc = !sortAsc;
+        } else {
+          sortKey = key;
+          sortAsc = key === "symbol" || key === "obvSignal";
+        }
+        renderTable();
+      });
+    });
+  </script>
+</body>
+</html>
