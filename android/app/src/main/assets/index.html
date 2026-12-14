@@ -166,6 +166,7 @@
       <select id="topLimit">
         <option value="50" selected>Top 50</option>
         <option value="100">Top 100</option>
+        <option value="101-200">Top 100–200</option>
       </select>
     </label>
 
@@ -175,6 +176,14 @@
         <option value="cross_up" selected>OBV Cross Up MA20</option>
         <option value="above_ma20">OBV di atas MA20</option>
         <option value="all">Semua (Tanpa Filter OBV)</option>
+      </select>
+    </label>
+
+    <label>
+      Mode EMA 13 &amp; 21
+      <select id="emaMode">
+        <option value="with_ema" selected>Dengan EMA 13/21</option>
+        <option value="no_ema">Tanpa EMA 13/21</option>
       </select>
     </label>
 
@@ -192,10 +201,10 @@
   <div class="table-wrap">
     <table>
       <thead>
-        <tr>
+        <tr id="theadRow">
           <th data-sort="symbol">Pair</th>
-          <th data-sort="ema13">EMA 13</th>
-          <th data-sort="ema21">EMA 21</th>
+          <th class="col-ema" data-sort="ema13">EMA 13</th>
+          <th class="col-ema" data-sort="ema21">EMA 21</th>
           <th data-sort="obv">OBV</th>
           <th data-sort="obvMa20">MA20 OBV</th>
           <th data-sort="obvSignal">Sinyal OBV</th>
@@ -210,17 +219,26 @@
 
   <script>
     const API_BASE = "https://api.binance.com/api/v3";
-    const EXCLUDE_SUFFIXES = ["UPUSDT", "DOWNUSDT", "BULLUSDT", "BEARUSDT", "STOCKUSDT"];
+    const EXCLUDE_SUFFIXES = [
+      "BUSDT",
+      "UPUSDT", "DOWNUSDT", "BULLUSDT", "BEARUSDT",
+      "STOCKUSDT", "TOKENUSDT", "EQUSDT", "ONDUSDT"
+    ];
     const STABLE_AND_FIAT_BASES = new Set([
-      "USDT", "USDC", "FDUSD", "TUSD", "DAI", "USDP", "BUSD", "PYUSD", "USTC", "USDD",
-      "EUR", "GBP", "AUD", "BRL", "TRY", "JPY", "CHF", "CAD", "AED",
+      "USDT", "USDC", "FDUSD", "TUSD", "DAI", "USDP", "BUSD", "PYUSD",
+      "USTC", "UST", "USDD", "USDE", "USD1", "USD0", "USDJ", "USDR", "RLUSD", "XUSD",
+      "FRAX", "LUSD", "GUSD", "CUSD", "SUSD", "MIM", "ALUSD", "FEI",
+      "EUR", "EURI", "AEUR", "EURC", "EURT",
+      "GBP", "GBPT", "AUD", "CAD", "CHF", "JPY", "KRW", "TRY", "BRL", "AED",
+      "IDRT", "NGN", "RUB", "UAH", "ZAR",
       "XAUT", "PAXG"
     ]);
     const TOKENIZED_STOCK_BASES = new Set([
+      "SPCXB", "GOOGLB", "SOXSB", "MSTRB", "NBISB", "SKHYB", "CRCLB", "SNDKB",
       "AAPL", "MSFT", "GOOGL", "GOOG", "AMZN", "NVDA", "TSLA", "META", "NFLX",
       "COIN", "MSTR", "HOOD", "PLTR", "SPCX", "AMD", "INTC", "BABA", "CRM",
       "PYPL", "UBER", "ABNB", "DIS", "BA", "JPM", "GS", "V", "MA", "WMT",
-      "KO", "PEP", "SPY", "QQQ", "IWM", "DIA", "ARKK"
+      "KO", "PEP", "SPY", "QQQ", "IWM", "DIA", "GLD", "SLV", "ARKK"
     ]);
 
     let rowsData = [];
@@ -231,10 +249,13 @@
     const el = (id) => document.getElementById(id);
 
     function isExcludedBase(base) {
-      if (!base) return true;
-      if (STABLE_AND_FIAT_BASES.has(base)) return true;
-      if (TOKENIZED_STOCK_BASES.has(base)) return true;
-      if (/USD$|EUR$|GBP$|STOCK$/.test(base) && base.length > 4) return true;
+      const b = String(base || "").trim().toUpperCase();
+      if (!b) return true;
+      if (STABLE_AND_FIAT_BASES.has(b)) return true;
+      if (TOKENIZED_STOCK_BASES.has(b)) return true;
+      if (/(USD|EUR|GBP|JPY|AUD|CAD|CHF|BRL|TRY|STOCK|TOKEN)$/.test(b) && b.length >= 3) return true;
+      if (/^USD[A-Z0-9]{1,6}$/.test(b)) return true;
+      if (/(SPCX|GOOGL|GOOG|SOXS|MSTR|NBIS|SKHY|CRCL|SNDK|AAPL|MSFT|AMZN|NVDA|TSLA|META|COIN|HOOD|PLTR)B$/.test(b)) return true;
       return false;
     }
 
@@ -335,11 +356,23 @@
       return `<span class="badge badge-below">${label}</span>`;
     }
 
+    function syncEmaColumnsVisibility() {
+      const showEma = (el("emaMode") ? el("emaMode").value : "with_ema") !== "no_ema";
+      document.querySelectorAll(".col-ema").forEach((cell) => {
+        cell.style.display = showEma ? "" : "none";
+      });
+      return showEma;
+    }
+
     function renderTable() {
       const tbody = el("tbody");
+      const showEma = syncEmaColumnsVisibility();
+      const colSpan = showEma ? 7 : 5;
+      const activeSortKey = (!showEma && (sortKey === "ema13" || sortKey === "ema21")) ? "vol24h" : sortKey;
+
       const sorted = [...rowsData].sort((a, b) => {
-        const va = a[sortKey];
-        const vb = b[sortKey];
+        const va = a[activeSortKey];
+        const vb = b[activeSortKey];
         if (typeof va === "string" || typeof vb === "string") {
           return sortAsc
             ? String(va).localeCompare(String(vb))
@@ -351,15 +384,15 @@
       el("countText").textContent = `Terpilih: ${sorted.length} koin`;
 
       if (sorted.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="muted">Tidak ada pair yang cocok dengan filter EMA &amp; OBV saat ini.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="${colSpan}" class="muted">Tidak ada pair yang cocok dengan filter saat ini.</td></tr>`;
         return;
       }
 
       tbody.innerHTML = sorted.map((r) => `
         <tr>
           <td><strong>${r.symbol}</strong></td>
-          <td>${fmtNum(r.ema13)}</td>
-          <td>${fmtNum(r.ema21)}</td>
+          ${showEma ? `<td>${fmtNum(r.ema13)}</td>` : ""}
+          ${showEma ? `<td>${fmtNum(r.ema21)}</td>` : ""}
           <td>${fmtVol(r.obv)}</td>
           <td>${fmtVol(r.obvMa20)}</td>
           <td>${renderBadge(r.obvSignal, r.obvSignalLabel)}</td>
@@ -368,12 +401,12 @@
       `).join("");
     }
 
-    async function fetchTopUsdtTickers(topLimit) {
+    async function fetchTopUsdtTickers(topSelection) {
       const res = await fetch(`${API_BASE}/ticker/24hr`);
       if (!res.ok) throw new Error(`Gagal ambil ticker 24hr (HTTP ${res.status})`);
       const list = await res.json();
 
-      return list
+      const sorted = list
         .filter((t) => {
           if (!t.symbol || !t.symbol.endsWith("USDT")) return false;
           if (EXCLUDE_SUFFIXES.some((s) => t.symbol.endsWith(s))) return false;
@@ -383,8 +416,13 @@
           const lastPrice = parseFloat(t.lastPrice || "0");
           return quoteVol > 0 && lastPrice > 0;
         })
-        .sort((a, b) => parseFloat(b.quoteVolume) - parseFloat(a.quoteVolume))
-        .slice(0, topLimit);
+        .sort((a, b) => parseFloat(b.quoteVolume) - parseFloat(a.quoteVolume));
+
+      if (String(topSelection) === "101-200") {
+        return sorted.slice(100, 200);
+      }
+      const limit = parseInt(topSelection, 10) || 50;
+      return sorted.slice(0, limit);
     }
 
     async function fetchKlines(symbol, interval, limit = 150) {
@@ -400,15 +438,16 @@
       renderTable();
 
       const interval = el("interval").value;
-      const topLimit = parseInt(el("topLimit").value, 10) || 50;
+      const topSelection = el("topLimit").value;
       const obvFilter = el("obvFilter").value;
+      const emaMode = el("emaMode").value;
 
       el("scanBtn").disabled = true;
       el("stopBtn").disabled = false;
       el("statusText").textContent = "Mengambil daftar volume 24h Binance...";
 
       try {
-        const candidates = await fetchTopUsdtTickers(topLimit);
+        const candidates = await fetchTopUsdtTickers(topSelection);
         const batchSize = 8;
         let done = 0;
 
@@ -430,7 +469,9 @@
               const price = parseFloat(t.lastPrice);
               const obvInfo = analyzeOBV(closes, volumes);
 
-              const passEma = ema13 !== null && ema21 !== null && price > ema13 && price > ema21;
+              const passEma = emaMode === "no_ema"
+                ? true
+                : (ema13 !== null && ema21 !== null && price > ema13 && price > ema21);
               if (!passEma || !obvInfo) return;
 
               let passObv = true;
@@ -475,6 +516,10 @@
     }
 
     el("scanBtn").addEventListener("click", startScan);
+    el("emaMode").addEventListener("change", () => {
+      renderTable();
+    });
+
     el("stopBtn").addEventListener("click", () => {
       stopRequested = true;
       el("stopBtn").disabled = true;
